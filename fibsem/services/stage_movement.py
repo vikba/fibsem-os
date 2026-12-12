@@ -56,11 +56,12 @@ from fibsem.geometry.orientations import (
     repose,
 )
 from fibsem.services.core import Service
-from fibsem.services.stage_route import RouteStep, absolute_route
+from fibsem.services.stage_route import RouteStep, absolute_route, device_legs
 from fibsem.structures.settings import BeamType, FibsemStagePosition
 from fibsem.structures.system import (
     BEAMS_STAGE_DEVICE,
     DEVICE_AXES,
+    PLACE_AXES,
     CameraImageTransform,
     DeviceImagingState,
     InsertableDeviceState,
@@ -538,7 +539,7 @@ class StageMovement(Service):
         return self._device_by_place(stage_position)
 
     def _device_by_place(self, stage_position: FibsemStagePosition) -> Optional[str]:
-        """`current_device` by x, y and z alone: the containing device with the
+        """`current_device` by x and y alone: the containing device with the
         nearest origin."""
         devices = {
             name: self._device(name) for name in self.parent.system.stage.devices
@@ -552,8 +553,8 @@ class StageMovement(Service):
             return None
         return min(
             containing,
-            key=lambda name: self._resolved_origin(devices[name]).euclidean_distance(
-                stage_position
+            key=lambda name: self._resolved_origin(devices[name]).distance(
+                stage_position, PLACE_AXES
             ),
         )
 
@@ -687,7 +688,8 @@ class StageMovement(Service):
         A difference of two configured places rather than a constant, so the traverse
         and the "am I already there" windows cannot drift apart. Relative
         rather than absolute on purpose: the devices constrain x only, and a relative
-        move carries y, z, r and t across unchanged.
+        move carries y, z, r and t across unchanged. An offset device that states a z
+        is that much higher than the beams, whatever height the stage works at there.
 
         The same where the FM is a pose (a compustage): the stage turns the grid over
         to face the objective, and the FM's origin is the offset between the beams'
@@ -700,6 +702,9 @@ class StageMovement(Service):
         translation = FibsemStagePosition()
         for axis in DEVICE_AXES:
             start, end = getattr(source_origin, axis), getattr(target_origin, axis)
+            if axis == "z" and not self.fm_is_a_pose() and (start, end) != (None, None):
+                # An offset device's height is from the beams', which state none.
+                start, end = start or 0.0, end or 0.0
             if start is not None and end is not None:
                 setattr(translation, axis, end - start)
         return translation
@@ -1931,8 +1936,8 @@ class StageMovement(Service):
     ) -> List[Dict[str, Any]]:
         """The steps `move_to_device` would take, in order, with where each one ends,
         without moving: what a confirmation lists before a travel. Each step has
-        ``step`` (retract, turn, travel or insert), ``text`` (one line for an
-        operator) and its values. Refuses what `move_to_device` refuses."""
+        ``step`` (retract, lower, turn, travel, raise or insert), ``text`` (one line
+        for an operator) and its values. Refuses what `move_to_device` refuses."""
         return [step.to_dict() for step in self._route(device, orientation)]
 
     def _route(
@@ -2006,24 +2011,11 @@ class StageMovement(Service):
                     )
                     at_the_beams = None
 
-                steps.append(self._retract_step())
-                steps += self._travel_steps(
-                    source, ROTATION_FRAME_DEVICE, stage_position
+                steps += device_legs(
+                    self, source, device, stage_position, desired, at_the_beams
                 )
-                pose = self.orientation(desired)
-                steps.append(
-                    RouteStep(
-                        "turn",
-                        orientation=desired,
-                        position=at_the_beams,
-                        r=pose.r,
-                        t=pose.t,
-                    )
-                )
-                steps += self._travel_steps(ROTATION_FRAME_DEVICE, device, at_the_beams)
             elif _moves(self._device_translation(source, device)):
-                steps.append(self._retract_step())
-                steps += self._travel_steps(source, device, stage_position)
+                steps += device_legs(self, source, device, stage_position)
 
         # Unconditional, so that the postcondition is the device *and* the objective
         # state together: asking again for a device the stage is already at cannot
@@ -2034,40 +2026,15 @@ class StageMovement(Service):
             )
         return steps
 
-    def _retract_step(self) -> RouteStep:
-        fm = self._fm_device()
-        return RouteStep(
-            "retract",
-            objective_z=None if fm is None else self._objective().retract_position,
-            moves_objective=fm is not None,
-        )
-
-    def _travel_steps(
-        self, source: str, target: str, start: Optional[FibsemStagePosition]
-    ) -> List[RouteStep]:
-        """The traverse from one device to another, or none where they share a place.
-        Ends at *start* moved by it, where *start* is known."""
-        translation = self._device_translation(source, target)
-        if not _moves(translation):
-            return []
-        return [
-            RouteStep(
-                "travel",
-                device=target,
-                translation=translation,
-                position=None if start is None else start + translation,
-            )
-        ]
-
     @command
     def move_to_device(self, device: str, orientation: Optional[str] = None) -> None:
         """Travel to `device`, re-posing on the way when the pose has to change.
 
-        One call that owns the safe order -- retract the objective, re-pose at the
-        beams, travel out -- so a rotation never happens with the stage parked under
-        an objective. The rotation guard stays underneath as the last-line
-        assert; the route this composes never trips it. `plan_move_to_device` lists
-        the same route without moving.
+        One call that owns the safe order -- retract the objective, lower to an FM
+        that images lower, re-pose at the beams, travel out -- so a rotation never
+        happens with the stage parked under an objective. The rotation guard stays
+        underneath as the last-line assert; the route this composes never trips it.
+        `plan_move_to_device` lists the same route without moving.
 
         `orientation` names the pose to arrive in. Omitted, the pose is carried
         across untouched whenever the target device can image from it -- that is the
@@ -2088,8 +2055,8 @@ class StageMovement(Service):
             for step in self._route(device, orientation):
                 if step.step == "retract":
                     self._retract_objective_to_move(device)
-                elif step.step == "travel":
-                    # A travel step carries its translation.
+                elif step.step in ("lower", "travel", "raise"):
+                    # Each carries its translation.
                     self._move_stage(cast(Any, step.translation), relative=True)
                 elif step.step == "turn":
                     if step.position is not None:

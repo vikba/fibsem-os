@@ -1,6 +1,7 @@
 """The steps of a stage move, listed before anything moves.
 
-`RouteStep` is one step. `absolute_route` lists the steps
+`RouteStep` is one step. `device_legs` lists the moves of a travel between devices,
+for `StageMovement._route`. `absolute_route` lists the steps
 `StageMovement.safe_absolute_stage_movement` takes, from the same pieces it moves
 by: `_route` for a travel between devices, `_rotation_steps` for the tilt and
 rotation before a move, and the refusals each makes before anything moves. So a
@@ -25,12 +26,14 @@ if TYPE_CHECKING:
 class RouteStep:
     """One step of a stage route, with where it ends.
 
-    ``step`` is retract, turn, travel or insert (`StageMovement.move_to_device`), or
-    tilt, rotate or move (`StageMovement.safe_absolute_stage_movement`). A retract or
-    insert carries the objective's z there (None where the driver can't say); a turn
-    its orientation, r and t; a travel the device it goes to and its translation; a
-    tilt its t and a rotate its r. ``position`` is the stage position the step ends
-    at, where it is known; for a tilt or rotate, the one axis it moves.
+    ``step`` is retract, lower, turn, travel, raise or insert
+    (`StageMovement.move_to_device`), or tilt, rotate or move
+    (`StageMovement.safe_absolute_stage_movement`). A retract or insert carries the
+    objective's z there (None where the driver can't say); a turn its orientation, r
+    and t; a travel the device it goes to and its translation; a lower or raise its
+    translation, z alone; a tilt its t and a rotate its r. ``position`` is the stage
+    position the step ends at, where it is known; for a tilt or rotate, the one axis
+    it moves.
     """
 
     step: str
@@ -63,6 +66,11 @@ class RouteStep:
             return f"Rotate to r = {np.degrees(cast(float, self.r)):.1f}°"
         if self.step == "move":
             return f"Move to {cast(Any, self.position).pretty}"
+        if self.step in ("lower", "raise"):
+            text = f"{self.step.capitalize()} the stage {_mm(abs(self._height()))}"
+            if self.position is not None and self.position.z is not None:
+                text += f", to z = {_mm(self.position.z)}"
+            return text
         place = (
             "back to the beams"
             if self.device == BEAMS_STAGE_DEVICE
@@ -82,6 +90,10 @@ class RouteStep:
             )
         return text
 
+    def _height(self) -> float:
+        """The z a lower or raise step moves by."""
+        return cast(float, cast(Any, self.translation).z)
+
     def to_dict(self) -> Dict[str, Any]:
         values: Dict[str, Any] = {"step": self.step, "text": self.text}
         if self.step in ("retract", "insert"):
@@ -93,6 +105,8 @@ class RouteStep:
         if self.step == "travel":
             translation = cast(Any, self.translation)  # a travel step has one
             values.update(device=self.device, translation=translation.to_dict())
+        if self.step in ("lower", "raise"):
+            values["translation"] = cast(Any, self.translation).to_dict()
         if self.position is not None:
             values["position"] = self.position.to_dict()
         return values
@@ -119,6 +133,89 @@ def route_lines(steps: List[Dict[str, Any]]) -> List[str]:
     return [f"{i}. {text}" for i, text in enumerate(texts, 1)]
 
 
+def retract_step(movement: "StageMovement") -> RouteStep:
+    """The objective out, before the stage moves; nothing moves without an FM."""
+    fm = movement._fm_device()
+    return RouteStep(
+        "retract",
+        objective_z=None if fm is None else movement._objective().retract_position,
+        moves_objective=fm is not None,
+    )
+
+
+def device_legs(
+    movement: "StageMovement",
+    source: str,
+    device: str,
+    start: Optional[FibsemStagePosition],
+    orientation: Optional[str] = None,
+    at_the_beams: Optional[FibsemStagePosition] = None,
+) -> List[RouteStep]:
+    """The moves of a route from *source* to *device*: the objective out, then the
+    travel, through a turn at the beams to *orientation* where the pose changes,
+    arriving at *at_the_beams* where that is known.
+
+    Where the stage travels to the FM, a change of height is a step of its own: the
+    stage lowers before it turns or travels and rises after, so both happen at the
+    route's lowest height. Where the FM is a pose there is no travel to keep the
+    height out of, and a translation's z stays in it.
+    """
+    beams = BEAMS_STAGE_DEVICE
+    via = [source, device] if orientation is None else [source, beams, device]
+    travels = [movement._device_translation(a, b) for a, b in zip(via, via[1:])]
+    # The height at each place on the way, from the height the stage starts at.
+    heights = [0.0]
+    for travel in travels:
+        if movement.fm_is_a_pose():
+            heights.append(heights[-1])
+            continue
+        heights.append(heights[-1] + (travel.z or 0.0))
+        travel.z = None
+    low = min(heights)
+
+    steps = [retract_step(movement)]
+    here = start
+    if low < 0:
+        steps.append(_height_step(low, here))
+        here = steps[-1].position
+    for leg, (target, travel) in enumerate(zip(via[1:], travels)):
+        if orientation is not None and leg == 1:
+            # The conversion put the turn at the beams' height: it is made at the low.
+            if at_the_beams is not None and low != heights[1]:
+                lowered = FibsemStagePosition(z=low - heights[1])
+                at_the_beams = at_the_beams + lowered
+            pose = movement.orientation(orientation)
+            steps.append(
+                RouteStep(
+                    "turn",
+                    orientation=orientation,
+                    position=at_the_beams,
+                    r=pose.r,
+                    t=pose.t,
+                )
+            )
+            here = at_the_beams
+        if any(getattr(travel, axis) for axis in DEVICE_AXES):
+            ends = None if here is None else here + travel
+            steps.append(
+                RouteStep("travel", device=target, translation=travel, position=ends)
+            )
+            here = ends
+    if heights[-1] > low:
+        steps.append(_height_step(heights[-1] - low, here))
+    return steps
+
+
+def _height_step(change: float, start: Optional[FibsemStagePosition]) -> RouteStep:
+    """The stage lowered or raised by *change*, from *start* where it is known."""
+    move = FibsemStagePosition(z=change)
+    return RouteStep(
+        "lower" if change < 0 else "raise",
+        translation=move,
+        position=None if start is None else start + move,
+    )
+
+
 def absolute_route(
     movement: "StageMovement", target: FibsemStagePosition
 ) -> List[RouteStep]:
@@ -138,7 +235,7 @@ def absolute_route(
         here = _ends(leg, here)
     if device == beams:
         return steps + _direct(movement, target, here)
-    steps.append(movement._retract_step())
+    steps.append(retract_step(movement))
     at_the_beams = movement.target_position(target, target_device=beams)
     steps += _direct(movement, at_the_beams, here)
     leg = movement._route(device, None, start=at_the_beams)
