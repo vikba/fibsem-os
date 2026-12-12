@@ -2003,7 +2003,7 @@ def _color_to_wavelength() -> Dict[Any, float]:
     )
 
 
-FM_MODELS = {ARCTIS: "arctis"}
+FM_MODELS = {ARCTIS: "arctis", AQUILOS: "iflm"}
 """The fluorescence microscope a Thermo instrument carries, by ``thermo_variant`` and
 as ``fibsem.fm.models`` names it. An instrument not here has none that is supported."""
 
@@ -2015,8 +2015,8 @@ def thermo_fm_model(microscope: ThermoMicroscope) -> FluorescenceModel:
     variant = thermo_variant(microscope)
     if variant not in FM_MODELS:
         raise ValueError(
-            "a Thermo fluorescence microscope is supported on an Arctis only, not on "
-            f"{microscope.system.info.model!r}"
+            "a Thermo fluorescence microscope is supported on an Arctis or an Aquilos, "
+            f"not on {microscope.system.info.model!r}"
         )
     return MODELS[FM_MODELS[variant]]
 

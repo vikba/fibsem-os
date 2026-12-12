@@ -43,4 +43,21 @@ MODELS: Dict[str, FluorescenceModel] = {
         retract_position=-12.0e-3,
         limit_position=8.6e-3,
     ),
+    # https://assets.thermofisher.com/TFS-Assets/MSD/Datasheets/iflm-correlative-system-ds0499.pdf
+    # The objective's positions were read on an Aquilos 2; the limit is the focus
+    # drive's own. Provisional until measured: the insert position (taken as the
+    # retract position), the resolution (the sensor's) and the pixel size (the
+    # sensor's 2.74 um pixel over the nominal 20x).
+    "iflm": FluorescenceModel(
+        name="iFLM",
+        magnification=20.0,
+        numerical_aperture=0.7,
+        working_distance=1.3e-3,
+        pixel_size=(1.37e-07, 1.37e-07),
+        resolution=(4504, 4504),
+        focus_position=3.0e-3,
+        insert_position=0.0,
+        retract_position=0.0,
+        limit_position=3.75e-3,
+    ),
 }
