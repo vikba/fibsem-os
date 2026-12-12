@@ -142,6 +142,19 @@ class TestWhereItIsBuilt:
         gis = _build(_microscope(FakeGas(), model="Aquilos 2"), variant="hydra_bio")
         assert gis.port == "Pt dep"
 
+    @pytest.mark.parametrize(
+        "model, variant",
+        [("Arctis", "arctis"), ("Hydra Bio", "hydra_bio"), ("Aquilos 2", "aquilos")],
+    )
+    def test_the_variant_is_read_from_the_model_name(self, model, variant):
+        microscope = _microscope(FakeGas(), model=model)
+        assert autoscript_devices.thermo_variant(microscope) == variant
+
+    def test_an_aquilos_is_a_variant_without_a_gis(self):
+        """It is told apart for its fluorescence microscope, not for coating."""
+        with pytest.raises(ValueError, match="Arctis or a Hydra Bio only"):
+            _build(_microscope(FakeGas()), variant="aquilos")
+
     def test_an_unknown_variant_is_refused(self):
         with pytest.raises(ValueError, match="variant is one of"):
             _build(_microscope(FakeGas()), variant="helios")

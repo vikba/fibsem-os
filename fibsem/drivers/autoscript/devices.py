@@ -1383,13 +1383,17 @@ class AutoscriptManipulator(Manipulator):
 
 # -- The gas injector and the sputter coater ----------------------------------------
 #
-# Built on an Arctis and a Hydra Bio only (``thermo_variant``), the Thermo instruments
+# Built on an Arctis and a Hydra Bio only (``COATING_VARIANTS``), the instruments
 # fibsem-os drives them on. Anything else gets neither device, and a configuration
 # that names one there is refused. An entry's ``variant`` forces one on a bench.
 
 ARCTIS = "arctis"
 HYDRA_BIO = "hydra_bio"
-THERMO_VARIANTS = (ARCTIS, HYDRA_BIO)
+AQUILOS = "aquilos"
+THERMO_VARIANTS = (ARCTIS, HYDRA_BIO, AQUILOS)
+
+COATING_VARIANTS = (ARCTIS, HYDRA_BIO)
+"""The variants a GIS and a sputter coater are driven on."""
 
 MULTICHEM = "Multichem"
 """The ``port`` a ``gis`` entry names to use the multichem rather than a GIS port."""
@@ -1416,7 +1420,7 @@ the device's current, this until a caller sets another."""
 def thermo_variant(
     microscope: ThermoMicroscope, entry: Optional[DeviceEntry] = None
 ) -> Optional[str]:
-    """``ARCTIS`` or ``HYDRA_BIO`` by the model name xT reports, or None for any other
+    """One of ``THERMO_VARIANTS`` by the model name xT reports, or None for any other
     instrument. An entry's ``variant`` wins. A Hydra is taken for a Hydra Bio: the
     devices' own ``is_installed`` keeps one without a coater or GIS from building."""
     forced = entry.options.get("variant") if entry is not None else None
@@ -1429,6 +1433,8 @@ def thermo_variant(
         return ARCTIS
     if "hydra" in model:
         return HYDRA_BIO
+    if "aquilos" in model:
+        return AQUILOS
     return None
 
 
@@ -1436,7 +1442,7 @@ def _supported_variant(
     microscope: ThermoMicroscope, entry: DeviceEntry, what: str
 ) -> str:
     variant = thermo_variant(microscope, entry)
-    if variant is None:
+    if variant not in COATING_VARIANTS:
         raise ValueError(
             f"a Thermo {what} is supported on an Arctis or a Hydra Bio only, not on "
             f"{microscope.system.info.model!r}"
@@ -1833,7 +1839,7 @@ class AutoscriptHydraBioSputterCoater(_AutoscriptSputterCoater):
 def gis_fitted(microscope: ThermoMicroscope) -> bool:
     """Whether to build a ``gis`` by default: an Arctis or a Hydra Bio that lists a
     GIS port or a multichem. False when AutoScript can't say."""
-    if thermo_variant(microscope) is None:
+    if thermo_variant(microscope) not in COATING_VARIANTS:
         return False
     try:
         gas = microscope._connection.sdk.gas
@@ -1846,7 +1852,7 @@ def gis_fitted(microscope: ThermoMicroscope) -> bool:
 def sputter_coater_fitted(microscope: ThermoMicroscope) -> bool:
     """Whether to build a ``sputter_coater`` by default: an Arctis or a Hydra Bio
     whose coater reports installed. False when AutoScript can't say."""
-    if thermo_variant(microscope) is None:
+    if thermo_variant(microscope) not in COATING_VARIANTS:
         return False
     try:
         return bool(microscope._connection.sdk.specimen.sputter_coater.is_installed)
