@@ -36,6 +36,7 @@ SHIPPED_CONFIGURATIONS = frozenset(
         "sim-iflm-configuration.yaml",
         "tescan-configuration.yaml",
         "tfs-aquilos2-configuration.yaml",
+        "tfs-aquilos2-iflm-configuration.yaml",
         "tfs-arctis-configuration.yaml",
         "tfs-hydra-configuration.yaml",
         "tfs-hydra-meteor-configuration.yaml",
