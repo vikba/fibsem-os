@@ -106,7 +106,7 @@ def travel_route(microscope: FibsemMicroscope, device: str, orientation: str) ->
         steps = microscope.stage_movement.plan_move_to_device(device, orientation)
     except ValueError:
         return []
-    if not any(step["step"] == "travel" for step in steps):
+    if not any(step["step"] in ("lower", "travel", "raise") for step in steps):
         return []
     return [step["text"] for step in steps]
 

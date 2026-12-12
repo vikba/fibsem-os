@@ -91,6 +91,9 @@ class ChamberState(Enum):
 # x/y/z are metres in the configuration, while `rotation_reference` and
 # `shuttle_pre_tilt` are degrees, converted at use.
 DEVICE_AXES = ("x", "y", "z")
+# The axes that say which device the stage is at. An origin's z is a height from the
+# beams' working height: the stage travels by it, and is at the device at any height.
+PLACE_AXES = ("x", "y")
 
 
 # The orientations the beams image from, which is also a device's default when it
@@ -257,7 +260,7 @@ class StageDeviceSettings:
         `True` skips one that was.
         """
         constrained = [
-            axis for axis in DEVICE_AXES if getattr(self.offset, axis) is not None
+            axis for axis in PLACE_AXES if getattr(self.offset, axis) is not None
         ]
         if not constrained:
             return False
@@ -445,8 +448,8 @@ CONFIGURATION_VERSION: int = 2
 # mountings instead of each caller branching on the stage type.
 #
 # The beams' origin: the stage's zero on x and y. z is left free -- the stage sits at
-# its working distance there, not at zero -- so a device origin's z is checked but
-# never travelled along until the beams' working z is configured too. An axis a
+# its working distance there, not at zero -- so an offset device's z is a height from
+# there, lowered or raised by on the way (`stage_route.device_legs`). An axis a
 # device's origin leaves unset is the beams'.
 BEAMS_ORIGIN = FibsemStagePosition(x=0.0, y=0.0)
 
