@@ -233,6 +233,8 @@ class AutoScriptMilling(BeamMilling):
                 # NB: passes, time, dwell time are all interlinked, therefore can only adjust passes indirectly
                 # if we adjust passes directly, it just reduces the total time to compensate, rather than increasing the dwell_time
                 # NB: the current must be set before doing this, otherwise it will be out of range
+        elif isinstance(pattern, autoscript.RegularCrossSectionPattern):
+            pattern.scan_method = autoscript.RegularCrossSectionScanMethod.STAIR_STEP
 
         logger.debug(
             {"msg": "draw_rectangle", "pattern_settings": pattern_settings.to_dict()}
