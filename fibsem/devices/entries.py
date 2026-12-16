@@ -32,6 +32,7 @@ from fibsem.devices.core import Device
 from fibsem.drivers.registry import REMOTE_DRIVER, normalize_name
 from fibsem.structures.settings import BeamType
 from fibsem.structures.system import DeviceEntry, read_device_entries
+from fibsem.utils import fibsem_entry_keys
 
 if TYPE_CHECKING:
     from fibsem.drivers.registry import DeviceBuilder
@@ -273,15 +274,22 @@ def _builder(item: ResolvedEntry) -> Optional["DeviceBuilder"]:
 
 
 def _checked_entry(item: ResolvedEntry) -> DeviceEntry:
-    """*item*'s entry, its keys checked against the ``SetupDevice`` its driver
+    """*item*'s entry, its driver's keys checked against the ``SetupDevice`` the driver
     declares for its type and the defaults filled in; unchanged where it declares
-    none. Raises ``ValueError`` for an unknown key or one of the wrong type."""
+    none. The keys fibsem itself reads there (an FM's ``offset``) are not the driver's
+    to declare, and pass as they are. Raises ``ValueError`` for an unknown key or one
+    of the wrong type."""
     from fibsem.drivers.registry import device_setup
 
     schema = device_setup(item.driver, item.type)
     if schema is None:
         return item.entry
-    return replace(item.entry, options=schema.options(item.entry.options, item.driver))
+    given = item.entry.options
+    ours = fibsem_entry_keys(item.name) - set(schema.defaults())
+    options = {key: value for key, value in given.items() if key in ours}
+    theirs = {key: value for key, value in given.items() if key not in ours}
+    options.update(schema.options(theirs, item.driver))
+    return replace(item.entry, options=options)
 
 
 def _installed_drivers() -> List[str]:

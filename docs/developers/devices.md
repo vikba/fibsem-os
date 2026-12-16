@@ -916,12 +916,14 @@ KNIFE = SetupDevice(
 ```
 
 Building an entry checks its keys against these first: an unknown key, or a value of
-another type than the key's default, fails the build with the key named, and the
-builder gets `entry.options` with every default filled in. The guided setup shows an
-"Other devices" step when an installed driver offers one, with a checkbox per device
-and its keys, and writes each one ticked as a `hardware.devices` entry. A device with
-a `role` gets its own checkbox, ticked, to bind it on that entry. A driver offering
-several devices names a tuple of them.
+another type than the key's default, fails the build with the key named, and the builder
+gets `entry.options` with every default filled in. Declare only the driver's own keys:
+the ones fibsemOS reads on an entry (an FM's `offset` and `mount_transform`, an ion
+beam's `column_tilt`) are left out of the check and reach the builder too. The guided
+setup shows an "Other devices" step when an installed driver offers one, with a checkbox
+per device and its keys, and writes each one ticked as a `hardware.devices` entry. A
+device with a `role` gets its own checkbox, ticked, to bind it on that entry. A driver
+offering several devices names a tuple of them.
 
 A driver for a whole microscope also names its `FibsemMicroscope` subclass in
 `microscope_class`. [Supporting a microscope](extending.md#supporting-a-microscope)

@@ -613,6 +613,19 @@ def written_configuration_keys() -> Set[str]:
     return keys
 
 
+def fibsem_entry_keys(name: str) -> Set[str]:
+    """The keys fibsem itself reads on *name*'s `hardware.devices` entry: its record's
+    (`written_configuration_keys`), and where the stage travels for it. Any other key
+    is its driver's."""
+    device = f"{DEVICE_LIST}.{name}."
+    written = {
+        path[len(device) :]
+        for path in written_configuration_keys()
+        if path.startswith(device)
+    }
+    return written.union(STAGE_POSITION_KEYS)
+
+
 def unrecognised_configuration_keys(config: dict) -> List[str]:
     """Dotted paths in *config* that this version will not write back.
 
