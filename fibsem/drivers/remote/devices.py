@@ -840,6 +840,9 @@ class RemoteStage(RemoteDevice, Stage):
     def _link(self) -> None:
         self.call_command("link")
 
+    def _unlink(self) -> None:
+        self.call_command("unlink")
+
 
 class RemoteChamber(RemoteDevice, Chamber):
     """Pumping and venting run on the server, for as long as they take."""

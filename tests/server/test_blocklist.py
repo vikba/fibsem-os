@@ -37,6 +37,7 @@ def test_a_blocked_entry_is_refused_at_drive_and_stays_readable(client):
     for device, command in (
         ("stage", "home"),
         ("stage", "link"),
+        ("stage", "unlink"),
         ("stage", "move_absolute"),
         ("manipulator", "insert"),
     ):
@@ -225,7 +226,7 @@ def test_the_rows_list_every_mark():
         ("Beam", "settings plasma_gas"),
         ("Chamber", "every setting and command"),
         ("Stage", "commands home"),
-        ("Stage", "commands link"),
+        ("Stage", "commands link, unlink"),
         ("Stage", "commands move_absolute"),
         ("Manipulator", "every setting and command"),
         ("Gas injector", "every setting and command"),

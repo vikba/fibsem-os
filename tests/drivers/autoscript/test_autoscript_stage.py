@@ -49,8 +49,12 @@ def recording(tmp_path_factory):
     recording = load(out.read_text())
     # the old code's side, recorded before it was deleted
     old = load(RECORDED.read_text())["stage"]
-    # a false stage_link unlinked; with the keys gone nothing unlinks the stage
-    old = {k: v for k, v in old.items() if not k.endswith(" unlink")}
+    # a compustage has no link, so there is no command to compare
+    old = {
+        k: v
+        for k, v in old.items()
+        if not (k.endswith(" unlink") and k.startswith("compustage=True"))
+    }
     assert sorted(c["key"] for c in recording["cases"]) == sorted(old)
     for case in recording["cases"]:
         case["old"] = old[case["key"]]

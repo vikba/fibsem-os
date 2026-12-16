@@ -226,6 +226,11 @@ class AutoscriptStage(Stage):
         self._stage.link()
         logger.info("Stage linked.")
 
+    def _unlink(self) -> None:
+        logger.info("Unlinking stage...")
+        self._stage.unlink()
+        logger.info("Stage unlinked.")
+
 
 class AutoscriptCompustage(AutoscriptStage):
     """The AutoScript compustage: x, y, z and a tilt ``a`` in specimen coordinates.

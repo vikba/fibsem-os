@@ -237,6 +237,17 @@ class Stage(Device):
             self._link()
             return self.linked.get_value()
 
+    @command(
+        available=lambda stage: "linked" in stage.parameters,
+        operator_only="the stage link is the operator's",
+    )
+    def unlink(self) -> bool:
+        """Unlink z from the working distance. Returns whether it is linked
+        afterwards."""
+        with self.resources.claim(STAGE_RESOURCE):
+            self._unlink()
+            return self.linked.get_value()
+
     @query
     def pose_table(
         self, rotation_reference: float, shuttle_pre_tilt: float, fib_column_tilt: float
@@ -318,6 +329,9 @@ class Stage(Device):
         raise NotImplementedError
 
     def _link(self) -> None:
+        raise NotImplementedError
+
+    def _unlink(self) -> None:
         raise NotImplementedError
 
 

@@ -531,6 +531,11 @@ class DemoStage(Stage):
         self.sim_linked = True
         logger.info("Stage linked.")
 
+    def _unlink(self) -> None:
+        logger.info("Unlinking stage...")
+        self.sim_linked = False
+        logger.info("Stage unlinked.")
+
 
 class DemoXYZStage(Stage):
     """A Demo stage with only x, y and z, built when there is no Demo microscope:

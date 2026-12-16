@@ -154,9 +154,11 @@ def test_home_and_link_are_commands_that_report_the_result(stage):
     stage.sim_linked = False
     assert stage.home() is True and stage.homed.cached is True
     assert stage.link() is True and stage.linked.cached is True
+    assert stage.unlink() is False and stage.linked.cached is False
     assert set(stage.commands) == {
         "home",
         "link",
+        "unlink",
         "move_absolute",
         "move_relative",
     }

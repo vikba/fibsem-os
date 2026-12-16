@@ -457,6 +457,11 @@ class OdemisStage(Stage):
         self.connection.sdk.link(True)
         logger.info("Stage linked.")
 
+    def _unlink(self) -> None:
+        logger.info("Unlinking stage...")
+        self.connection.sdk.link(False)
+        logger.info("Stage unlinked.")
+
 
 class OdemisChamber(Chamber):
     """The vacuum of a Thermo microscope driven through odemis.

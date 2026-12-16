@@ -491,6 +491,11 @@ def cases():
             )
             add("link", lambda m: (m.stage.link(), None)[1], lambda s, m: s._link())
             add(
+                "unlink",
+                lambda m: (m.stage.unlink(), None)[1],
+                lambda s, m: s._unlink(),
+            )
+            add(
                 "link_stage",
                 lambda m: m.stage.link(),
                 lambda s, m: (s._link(), s.linked.get_value())[1],
