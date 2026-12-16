@@ -57,6 +57,7 @@ from fibsem.geometry.orientations import (
 )
 from fibsem.services.core import Service
 from fibsem.services.stage_route import RouteStep, absolute_route, device_legs
+from fibsem.services.stage_trip import TripRecord, take_route
 from fibsem.structures.settings import BeamType, FibsemStagePosition
 from fibsem.structures.system import (
     BEAMS_STAGE_DEVICE,
@@ -143,6 +144,7 @@ class StageMovement(Service):
         self._orientations: Optional[Dict[str, FibsemStagePosition]] = None
         # Set, on its own thread only, while `calibrating()` travels by the nominal origin.
         self._calibrating = threading.local()
+        self._trips = TripRecord(self)
 
     # -- orientations --------------------------------------------------------------------
 
@@ -1675,6 +1677,7 @@ class StageMovement(Service):
         and re-pose at the far end. Instead every re-pose happens at the beams and the
         legs between devices are `move_to_device`'s pure traverses.
         """
+        self._trips.refuse_unfinished(source, self._position())
         logger.info(f"{stage_position} is at {target}; moving there from {source}.")
         if source != ROTATION_FRAME_DEVICE:
             self.move_to_device(ROTATION_FRAME_DEVICE)
@@ -1936,8 +1939,9 @@ class StageMovement(Service):
     ) -> List[Dict[str, Any]]:
         """The steps `move_to_device` would take, in order, with where each one ends,
         without moving: what a confirmation lists before a travel. Each step has
-        ``step`` (retract, lower, turn, travel, raise or insert), ``text`` (one line
-        for an operator) and its values. Refuses what `move_to_device` refuses."""
+        ``step`` (retract, unlink, lower, turn, travel, raise, link or insert),
+        ``text`` (one line for an operator) and its values. Refuses what
+        `move_to_device` refuses."""
         return [step.to_dict() for step in self._route(device, orientation)]
 
     def _route(
@@ -1962,6 +1966,9 @@ class StageMovement(Service):
                 f"({sorted(self.parent.system.stage.devices)}), so there is nothing to "
                 f"travel from. Position: {stage_position}."
             )
+
+        if start is None:
+            self._trips.refuse_unfinished(source, stage_position)
 
         # The pose to arrive in. An explicit ask is honoured as asked; otherwise the
         # pose is carried across, unless the target device cannot image from it --
@@ -2052,19 +2059,7 @@ class StageMovement(Service):
             device=device,
             orientation=orientation,
         ):
-            for step in self._route(device, orientation):
-                if step.step == "retract":
-                    self._retract_objective_to_move(device)
-                elif step.step in ("lower", "travel", "raise"):
-                    # Each carries its translation.
-                    self._move_stage(cast(Any, step.translation), relative=True)
-                elif step.step == "turn":
-                    if step.position is not None:
-                        self.safe_absolute_stage_movement(step.position)
-                    else:
-                        self.move_to_orientation(step.orientation)
-                elif step.step == "insert":
-                    self._objective().insert()
+            take_route(self, device, self._route(device, orientation))
 
     def _retract_objective_to_move(self, device: str) -> None:
         """Retract the objective immediately before the stage moves, and only then.

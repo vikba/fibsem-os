@@ -21,7 +21,7 @@ TRAVEL = {"x": 47.865e-3, "y": -2.480e-3}
 LOWER = -4.793e-3
 
 
-def _microscope(height: float = LOWER):
+def _microscope(height: float = LOWER, linked: bool = False):
     """The offset simulator at its working height, the FM *height* from the beams."""
     microscope, _ = utils.setup_session(config_path=IFLM_CONFIG)
     stage = microscope.system.stage
@@ -36,6 +36,7 @@ def _microscope(height: float = LOWER):
     )
     microscope.stage.move_absolute(FibsemStagePosition(z=WORKING_Z))
     microscope.stage_movement.move_to_orientation("SEM")
+    microscope.stage.sim_linked = linked
     return microscope
 
 
